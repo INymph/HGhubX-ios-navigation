@@ -1,0 +1,813 @@
+diff --git a/i18n/packs/en.json b/i18n/packs/en.json
+index dfd1c00..0539b59 100644
+--- a/i18n/packs/en.json
++++ b/i18n/packs/en.json
+@@ -1063,7 +1063,7 @@
+     "feed.dismissTagActionHint": "Dismiss tag action hint",
+     "feed.dontShowAgain": "Don't show again",
+     "feed.doubleTapToGoBackSeconds": "Double-tap to go back {0} seconds",
+-    "feed.doubleTapToPauseOrPlay": "Double-tap to pause or play",
++    "feed.doubleTapToPauseOrPlay": "Tap to pause or play",
+     "feed.doubleTapToSkipSeconds": "Double-tap to skip {0} seconds",
+     "feed.enableEpisodeSwipe": "Enable episode swipe",
+     "feed.endOfList": "— End of list —",
+diff --git a/i18n/packs/th.json b/i18n/packs/th.json
+index 891dd67..49c8095 100644
+--- a/i18n/packs/th.json
++++ b/i18n/packs/th.json
+@@ -1009,7 +1009,7 @@
+     "feed.dismissTagActionHint": "ปิดคำแนะนำการใช้งานแท็ก",
+     "feed.dontShowAgain": "ไม่ต้องแสดงอีก",
+     "feed.doubleTapToGoBackSeconds": "แตะสองครั้งเพื่อย้อนกลับ {0} วินาที",
+-    "feed.doubleTapToPauseOrPlay": "แตะสองครั้งเพื่อหยุดหรือเล่น",
++    "feed.doubleTapToPauseOrPlay": "แตะเพื่อหยุดหรือเล่น",
+     "feed.doubleTapToSkipSeconds": "แตะสองครั้งเพื่อข้าม {0} วินาที",
+     "feed.enableEpisodeSwipe": "เปิดการปัดขึ้นลงเพื่อเปลี่ยนตอน",
+     "feed.endOfList": "— จบรายการ —",
+diff --git a/i18n/packs/zh-CN.json b/i18n/packs/zh-CN.json
+index 03a0f80..cb2f9bc 100644
+--- a/i18n/packs/zh-CN.json
++++ b/i18n/packs/zh-CN.json
+@@ -1063,7 +1063,7 @@
+     "feed.dismissTagActionHint": "不再显示标签操作提示",
+     "feed.dontShowAgain": "不再显示",
+     "feed.doubleTapToGoBackSeconds": "双击后退 {0} 秒",
+-    "feed.doubleTapToPauseOrPlay": "双击暂停/播放",
++    "feed.doubleTapToPauseOrPlay": "单击暂停/播放",
+     "feed.doubleTapToSkipSeconds": "双击前进 {0} 秒",
+     "feed.enableEpisodeSwipe": "开启上下划切集",
+     "feed.endOfList": "— 到底啦 —",
+diff --git a/i18n/packs/zh-TW.json b/i18n/packs/zh-TW.json
+index 3d2d216..8b27aea 100644
+--- a/i18n/packs/zh-TW.json
++++ b/i18n/packs/zh-TW.json
+@@ -1063,7 +1063,7 @@
+     "feed.dismissTagActionHint": "不再顯示標籤操作提示",
+     "feed.dontShowAgain": "不再顯示",
+     "feed.doubleTapToGoBackSeconds": "點兩下後退 {0} 秒",
+-    "feed.doubleTapToPauseOrPlay": "點兩下暫停/播放",
++    "feed.doubleTapToPauseOrPlay": "輕點暫停/播放",
+     "feed.doubleTapToSkipSeconds": "點兩下前進 {0} 秒",
+     "feed.enableEpisodeSwipe": "開啟上下劃切集",
+     "feed.endOfList": "— 到底啦 —",
+diff --git a/src/app/App.tsx b/src/app/App.tsx
+index 2418151..b3106a9 100644
+--- a/src/app/App.tsx
++++ b/src/app/App.tsx
+@@ -1,3 +1,4 @@
++import { springPage } from "../shared/lib/prism";
+ import { LiquidIndicator, Loader } from "../shared/ui/ios/effects";
+ import { Button } from "../shared/ui/ios/controls";
+ import { lazy, memo, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+@@ -45,7 +46,7 @@ import { useEdgeSwipeBack } from "../shared/ui/hooks/useEdgeSwipeBack";
+ import { useLongPress } from "../shared/ui/hooks/useLongPress";
+ import { exitApp } from "../shared/lib/appLifecycle";
+ import { exitDocumentFullscreen, getFullscreenElement } from "../shared/lib/fullscreen";
+-import { initMobileHaptics, triggerHaptic } from "../shared/lib/haptics";
++import { triggerHaptic } from "../shared/lib/haptics";
+ import Home from "../features/feed/Home";
+ import { DuoSeatedDeckContext, HomeNavIdleContext, type HomeNavIdle } from "../features/feed/fsIdle";
+ import { Empty, ToastHost } from "../shared/ui/ui";
+@@ -660,6 +661,13 @@ function LayerBox({
+     }
+   }, [hidden]);
+ 
++  const wasHidden = useRef(hidden);
++  useLayoutEffect(() => {
++    const returned = wasHidden.current && !hidden;
++    wasHidden.current = hidden;
++    if (returned && !hasPip) return springPage(ref.current, -1);
++  }, [hidden, hasPip]);
++
+   const entering = !hidden && !entered && !!enterClass;
+   const baseStyle: CSSProperties | undefined = entering
+     ? { ...style, borderLeft: "1px solid var(--ios-edge)" }
+@@ -949,6 +957,21 @@ const MainTabs = memo(function MainTabs({ wide, pageActive, covered, bottomInset
+     };
+   }, [swipeVisual, covered, availableTabsKey]);
+ 
++  // The swipe controller owns transforms until it has released its panes.
++  const previousTab = useRef(tab);
++  const wasSwiping = useRef(false);
++  useLayoutEffect(() => {
++    if (swiping) { wasSwiping.current = true; return; }
++    const previous = previousTab.current;
++    const settle = wasSwiping.current;
++    previousTab.current = tab;
++    wasSwiping.current = false;
++    if (covered || (previous === tab && !settle)) return;
++    const order = availableTabsRef.current;
++    const direction = order.indexOf(tab) > order.indexOf(previous) ? 1 : -1;
++    return springPage(localPaneElsRef.current[tab], direction, settle);
++  }, [tab, swiping, covered]);
++
+   const paneRefs = useMemo<Record<Tab, (node: HTMLDivElement | null) => void>>(() => ({
+     home: (node) => { localPaneElsRef.current.home = node; if (swipeRef.current) swipeRef.current.panesRef.current.home = node; },
+     search: (node) => { localPaneElsRef.current.search = node; if (swipeRef.current) swipeRef.current.panesRef.current.search = node; },
+@@ -2185,8 +2208,6 @@ const App = memo(function App() {
+     return () => document.removeEventListener("contextmenu", prevent);
+   }, []);
+ 
+-  useEffect(() => initMobileHaptics(), []);
+-
+   useEffect(() => {
+     if (!import.meta.env.DEV || sourceStateStatus !== "ready" || !activeSource?.capabilities.home) return;
+     const t = window.setTimeout(() => {
+diff --git a/src/features/feed/FeedItemChrome.tsx b/src/features/feed/FeedItemChrome.tsx
+index cd86b01..9a7c927 100644
+--- a/src/features/feed/FeedItemChrome.tsx
++++ b/src/features/feed/FeedItemChrome.tsx
+@@ -449,7 +449,7 @@ const FeedItemChrome = memo(function FeedItemChrome({
+       {isActive && !playbackDisabled && paused && !err && !scrubbing && (
+         <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
+           <Button type="button" aria-label={tr("settings.group.playback")} onClick={onTogglePlay}
+-            className="w-[66px] h-[66px] rounded-full flex items-center justify-center pointer-events-auto pressable"
++            className="silk-play w-[66px] h-[66px] rounded-full flex items-center justify-center pointer-events-auto pressable"
+             style={{ background: "rgba(0,0,0,.64)", boxShadow: "inset 0 0 0 1px rgba(255,255,255,.14)" }}>
+             <IPlayF size={28} className="hg-ink ml-0.5" />
+           </Button>
+diff --git a/src/features/feed/scrubPreviewStore.tsx b/src/features/feed/scrubPreviewStore.tsx
+index 9750b2e..3b81160 100644
+--- a/src/features/feed/scrubPreviewStore.tsx
++++ b/src/features/feed/scrubPreviewStore.tsx
+@@ -12,6 +12,11 @@ export type ScrubPreviewStore = {
+ /** Keeps 60–120 Hz scrub preview fractions out of Feed's page-sized React state tree. */
+ export function createScrubPreviewStore(): ScrubPreviewStore {
+   let value: ScrubPreview = null;
++  let frame = 0;
++  const notify = () => {
++    frame = 0;
++    listeners.forEach((listener) => listener());
++  };
+   const listeners = new Set<() => void>();
+   return {
+     getSnapshot: () => value,
+@@ -22,8 +27,14 @@ export function createScrubPreviewStore(): ScrubPreviewStore {
+     set: (next) => {
+       const normalized = next !== null && Number.isFinite(next) ? Math.max(0, Math.min(1, next)) : null;
+       if (normalized === value) return;
++      const immediate = value === null || normalized === null;
+       value = normalized;
+-      listeners.forEach((listener) => listener());
++      if (immediate) {
++        if (frame) window.cancelAnimationFrame(frame);
++        notify();
++      } else if (!frame) {
++        frame = window.requestAnimationFrame(notify);
++      }
+     },
+   };
+ }
+diff --git a/src/features/feed/useFeedTouchGestures.ts b/src/features/feed/useFeedTouchGestures.ts
+index 04bd7df..6d85e6f 100644
+--- a/src/features/feed/useFeedTouchGestures.ts
++++ b/src/features/feed/useFeedTouchGestures.ts
+@@ -91,7 +91,7 @@ export function useFeedTouchGestures({
+   const gesture = useRef<{
+     pointerId: number; x: number; y: number; clientX: number; clientY: number; startY: number; t: number; panAt: number; timer: number | null;
+     mode: "idle" | "hold" | "scrub" | "pan"; base: number; width: number; playing: boolean;
+-    revealOnly: boolean; dragged: boolean;
++    dragged: boolean;
+     zone: GestureZone; hold: SpeedHold | null; rect: HoldRect; rotation: HoldRotation;
+   } | null>(null);
+   const chromeSwipe = useRef<{
+@@ -99,7 +99,7 @@ export function useFeedTouchGestures({
+     axis: "none" | "vertical" | "horizontal"; dragged: boolean;
+   } | null>(null);
+   const suppressChromeClickUntil = useRef(0);
+-  const lastTapRef = useRef<{ timer: number; clean: boolean; idle: boolean; x: number; y: number; clientX: number; clientY: number; zone: GestureZone } | null>(null);
++  const lastTapRef = useRef<{ timer: number; clientX: number; clientY: number; zone: GestureZone } | null>(null);
+   const clearTap = () => {
+     window.clearTimeout(lastTapRef.current?.timer);
+     lastTapRef.current = null;
+@@ -304,7 +304,7 @@ export function useFeedTouchGestures({
+       mode: "idle" as const,
+       zone, hold: null as SpeedHold | null, rect, rotation,
+       playing: videoRef.current?.el()?.paused === false,
+-      revealOnly, dragged: false,
++      dragged: false,
+       timer: holdEnabled ? window.setTimeout(() => {
+         const cur = gesture.current;
+         if (!cur || cur.pointerId !== pointerId || cur.mode !== "idle" || document.hidden) return;
+@@ -411,9 +411,9 @@ export function useFeedTouchGestures({
+       const total = Number.isFinite(rawTotal) && rawTotal > 0 ? rawTotal : 0;
+       if (!total) return;
+       const target = Math.max(0, Math.min(total, g.base + (dx / g.width) * total));
++      if (scrubTarget.current === null) setGestureScrubbing(true);
+       scrubTarget.current = target;
+       scrubPreview.set(target / total);
+-      setGestureScrubbing(true);
+     }
+   };
+ 
+@@ -460,6 +460,7 @@ export function useFeedTouchGestures({
+     if (g.mode === "scrub") {
+       const target = scrubTarget.current;
+       if (!cancelled && target != null) {
++        triggerHaptic("tick");
+         videoRef.current?.seek(target, "mobile_gesture");
+         playbackClock.publish(target);
+       }
+@@ -484,22 +485,24 @@ export function useFeedTouchGestures({
+     if (!cancelled && g.mode === "idle" && Date.now() - g.t < HOLD_DELAY_MS) {
+       const first = lastTapRef.current;
+       clearTap();
+-      if (first && first.zone === g.zone && Math.hypot(first.clientX - g.clientX, first.clientY - g.clientY) <= 48) {
+-        arm();
+-        if (g.zone === "center") videoRef.current?.toggle();
+-        else jump(g.zone);
++      const togglePlayback = () => {
++        const handle = videoRef.current;
++        if (!activeRef.current || controlsLocked || document.hidden || !handle?.isActive() || !handle.el()) return;
++        if (clean) setClean(false);
++        if (idle) setIdle(false);
++        triggerHaptic(handle.el()?.paused ? "medium" : "tap");
++        handle.toggle();
++      };
++      if (g.zone === "center") {
++        togglePlayback();
++      } else if (first && first.zone === g.zone && Math.hypot(first.clientX - g.clientX, first.clientY - g.clientY) <= 48) {
++        jump(g.zone);
+       } else {
+-        const nextClean = !clean;
+-        const nextIdle = !idle;
+-        const wasFs = fs;
+-        const revealOnly = g.revealOnly;
+         lastTapRef.current = {
+-          clean, idle, x: g.x, y: g.y, clientX: g.clientX, clientY: g.clientY, zone: g.zone,
++          clientX: g.clientX, clientY: g.clientY, zone: g.zone,
+           timer: window.setTimeout(() => {
+             lastTapRef.current = null;
+-            if (revealOnly || !activeRef.current) return;
+-            setClean(nextClean);
+-            if (wasFs) setIdle(nextIdle);
++            togglePlayback();
+           }, DOUBLE_TAP_MS),
+         };
+       }
+@@ -585,6 +588,7 @@ export function useFeedTouchGestures({
+ 
+   const onBarDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+     if (e.button !== 0 && e.pointerType !== "touch") return;
++    clearTap();
+     e.stopPropagation();
+     barRef.current = e.currentTarget;
+     barRectRef.current = e.currentTarget.getBoundingClientRect();
+@@ -623,6 +627,7 @@ export function useFeedTouchGestures({
+     if (pct != null && duration) {
+       const target = pct * duration;
+       videoRef.current?.trace("seek.input.up", { input: "mobile_bar", target });
++      triggerHaptic("tick");
+       videoRef.current?.seek(target, "mobile_bar");
+       playbackClock.publish(target);
+     }
+@@ -637,6 +642,7 @@ export function useFeedTouchGestures({
+     if (isDesktop || controlsLocked || !active || showHoldGuide || fs || document.hidden || e.button !== 0 || !e.isPrimary) return;
+     const target = e.target instanceof Element ? e.target : null;
+     if (!target || target.closest("[data-playback-surface], [data-seek-bar], input, textarea, [contenteditable='true']")) return;
++    clearTap();
+     chromeSwipe.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, t: Date.now(), axisAt: 0, axis: "none", dragged: false };
+   };
+   const onChromeMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+diff --git a/src/features/playback/PlaybackProgress.tsx b/src/features/playback/PlaybackProgress.tsx
+index 6eba27e..e6917e0 100644
+--- a/src/features/playback/PlaybackProgress.tsx
++++ b/src/features/playback/PlaybackProgress.tsx
+@@ -38,7 +38,7 @@ export function PlaybackProgress({ clock, duration, preview = null, previewStore
+   const live = active && docVisible;
+   const time = useSyncExternalStore(live ? clock.subscribe : noopSubscribe, clock.getSnapshot, clock.getSnapshot);
+   const livePreview = useSyncExternalStore(
+-    previewStore ? previewStore.subscribe : noopSubscribe,
++    live && previewStore ? previewStore.subscribe : noopSubscribe,
+     previewStore ? previewStore.getSnapshot : nullSnapshot,
+     nullSnapshot,
+   );
+diff --git a/src/features/playback/Player.tsx b/src/features/playback/Player.tsx
+index e5455ff..d1e1345 100644
+--- a/src/features/playback/Player.tsx
++++ b/src/features/playback/Player.tsx
+@@ -1,3 +1,4 @@
++import { triggerHaptic } from "../../shared/lib/haptics";
+ import { Button, Input } from "../../shared/ui/ios/controls";
+ import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+ import { createPortal } from "react-dom";
+@@ -143,8 +144,11 @@ export default function Player({
+   const [errMsg, setErrMsg] = useState<string>("");
+   const [controlsLocked, setControlsLocked] = useState(false);
+   useEffect(() => {
+-    if (!playing || waiting || errMsg || !active || controlsLocked) setControlsHidden(false);
+-  }, [playing, waiting, errMsg, active, controlsLocked]);
++    setControlsHidden(false);
++    if (!isMobile || !controls || !playing || waiting || errMsg || !active || controlsLocked || scrubbing) return;
++    const timer = window.setTimeout(() => setControlsHidden(true), 3200);
++    return () => window.clearTimeout(timer);
++  }, [playing, waiting, errMsg, active, controlsLocked, controls, scrubbing, full, src]);
+ 
+   const handleSeekInteraction = useCallback((phase: string, input: string, target: number, pointerTarget?: number) => {
+     surfaceRef.current?.trace(`seek.input.${phase}`, { input, target, pointer_target: pointerTarget });
+@@ -278,10 +282,8 @@ export default function Player({
+     ? !hideInlineControls
+     : (!fineHover || !playing || scrubbing || hovered || focusWithin));
+   const onSurfaceClick = () => {
+-    if (isMobile && controls && playing) {
+-      setControlsHidden((hidden) => !hidden);
+-      return;
+-    }
++    if (!active || controlsLocked) return;
++    triggerHaptic(playing ? "tap" : "medium");
+     toggle();
+   };
+   const surfaceDiagnosticContext = useMemo(
+@@ -346,9 +348,9 @@ export default function Player({
+           )}
+ 
+           {!playing && !waiting && !errMsg && !controlsLocked && (
+-            <Button onClick={toggle} aria-label={tr("settings.group.playback")}
++            <Button data-haptic="medium" onClick={toggle} aria-label={tr("settings.group.playback")}
+               className="absolute inset-0 flex items-center justify-center">
+-              <span className="w-16 h-16 rounded-full bg-black/60 flex items-center justify-center elev-2 pressable">
++              <span className="silk-play w-16 h-16 rounded-full bg-black/60 flex items-center justify-center elev-2 pressable">
+                 <IPlayF size={26} className="text-white ml-0.5" />
+               </span>
+             </Button>
+diff --git a/src/features/settings/PrismStudio.tsx b/src/features/settings/PrismStudio.tsx
+new file mode 100644
+index 0000000..fac21ca
+--- /dev/null
++++ b/src/features/settings/PrismStudio.tsx
+@@ -0,0 +1,65 @@
++import { useId, useRef, useState } from "react";
++import { Button, SegmentedControl } from "../../shared/ui/ios/controls";
++import { appearance, motions, palettes, setAppearance, springPage } from "../../shared/lib/prism";
++import { useLocale } from "../../shared/i18n";
++
++const copy = {
++  "zh-CN": ["主题色", "鸢尾星云", "翡翠潮汐", "月光珍珠", "琥珀日落", "曜石银", "切页动效", "关闭", "轻盈", "果冻"],
++  "zh-TW": ["主題色", "鳶尾星雲", "翡翠潮汐", "月光珍珠", "琥珀日落", "曜石銀", "切頁動效", "關閉", "輕盈", "果凍"],
++  en: ["Theme", "Iris", "Lagoon", "Moon pearl", "Amber", "Graphite", "Motion", "Off", "Soft", "Jelly"],
++  th: ["ธีม", "ไอริส", "ลากูน", "มุก", "อำพัน", "กราไฟต์", "การเคลื่อนไหว", "ปิด", "เบา", "เจลลี่"],
++};
++
++function Ribbon() {
++  const id = useId().replace(/:/g, "");
++  return <svg className="prism-art" viewBox="0 0 360 156" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
++    <defs>
++      <linearGradient id={id+"a"} x1="0" y1="1" x2="1" y2="0">
++        <stop stopColor="var(--gem-deep)" stopOpacity="0"/><stop offset=".48" stopColor="var(--gem-mid)"/>
++        <stop offset=".73" stopColor="var(--gem-ice)"/><stop offset=".86" stopColor="var(--gem-bright)"/><stop offset="1" stopColor="var(--gem-deep)"/>
++      </linearGradient>
++      <linearGradient id={id+"b"} x1="0" x2="1" y1="0" y2=".8">
++        <stop stopColor="var(--gem-ice)"/><stop offset=".42" stopColor="var(--gem-mid)"/>
++        <stop offset=".7" stopColor="var(--gem-deep)"/><stop offset="1" stopColor="var(--gem-bright)"/>
++      </linearGradient>
++    </defs>
++    <path d="M46 152 C260 161 185 -40 382 -15 L375 150Z" fill={"url(#"+id+"a)"} />
++    <path d="M119 160 C260 99 188 -37 382 8 C256 -2 334 165 119 160" fill={"url(#"+id+"b)"} stroke="#fff" strokeOpacity=".38" strokeWidth=".7"/>
++    <path d="M67 170 C207 112 258 139 309 37 Q342 -29 394 5 L390 170Z" fill={"url(#"+id+"a)"}/>
++    {Array.from({length:22}, (_,i)=><path key={i}
++      d={"M90 168 C"+(223+i*3)+" "+(128-i*2)+" "+(181+i*6)+" "+(-22+i*4)+" 385 "+(3+i*2)}
++      stroke="white" strokeOpacity={.33-i*.012} fill="none" strokeWidth={i===0?1:.45}/>)}
++    <path d="M185 164 Q279 141 314 44 Q336 -9 380 -5" fill="none" stroke="white" strokeOpacity=".55" strokeWidth="1"/>
++  </svg>;
++}
++
++export default function PrismStudio() {
++  const locale = useLocale();
++  const t = copy[locale as keyof typeof copy] ?? copy.en;
++  const [choice, update] = useState({...appearance});
++  const card = useRef<HTMLDivElement>(null);
++  const stop = useRef<(() => void) | undefined>(undefined);
++  const select = (palette: typeof choice.palette, motion: typeof choice.motion) => {
++    setAppearance(palette, motion);
++    update({ palette, motion });
++    stop.current?.();
++    stop.current = springPage(card.current, 1);
++  };
++  return <section className="prism-studio" aria-label={t[0]}>
++    <div ref={card} className="prism-hero">
++      <Ribbon/>
++      <div className="prism-label"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 1Q11 11 20 12Q11 13 10 23Q9 13 0 12Q9 11 10 1M20 0Q20 4 24 5Q20 6 20 10Q19 6 15 5Q19 4 20 0"/></svg>{t[0]}</div>
++      <strong aria-live="polite">{t[1+palettes.indexOf(choice.palette)]}</strong>
++      <div className="prism-palette" role="group" aria-label={t[0]}>
++        {palettes.map((item,i)=><Button key={item} aria-label={t[1+i]} aria-pressed={choice.palette===item}
++          data-gem={item} onClick={()=>select(item, choice.motion)}><span/></Button>)}
++      </div>
++    </div>
++    <div className="prism-motion">
++      <span>{t[6]}</span>
++      <SegmentedControl aria-label={t[6]} activeIndex={motions.indexOf(choice.motion)}>
++        {motions.map((m,i)=><Button key={m} aria-pressed={m===choice.motion} onClick={()=>select(choice.palette,m)}>{t[7+i]}</Button>)}
++      </SegmentedControl>
++    </div>
++  </section>;
++}
+diff --git a/src/features/settings/Settings.tsx b/src/features/settings/Settings.tsx
+index b5cdc12..3a9199c 100644
+--- a/src/features/settings/Settings.tsx
++++ b/src/features/settings/Settings.tsx
+@@ -1,3 +1,4 @@
++import PrismStudio from "./PrismStudio";
+ import { Button, SegmentedControl, TextArea } from "../../shared/ui/ios/controls";
+ import { Loader } from "../../shared/ui/ios/effects";
+ import { lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+@@ -654,6 +655,7 @@ export default function Settings({ onBack, wide, initialSection }: { onBack?: ()
+       )}
+       <div ref={scrollRef} data-settings-scroll className="ios-page-body flex-1 min-h-0 scroll-y pt-3" onScroll={handleScroll}>
+         <div ref={contentRef} className={`${columnClass} ios-settings-content`}>
++          {platform === "ios" && <PrismStudio />}
+           <div className="ios-settings-search">
+             <LocalSearchInput
+               ref={searchInputRef}
+diff --git a/src/index.css b/src/index.css
+index 8690b04..4fb36e3 100644
+--- a/src/index.css
++++ b/src/index.css
+@@ -6,6 +6,7 @@
+ @source "../index.html";
+ @import "./styles/ios.css";
+ @import "./styles/viewport-layout.css";
++@import "./styles/prism.css";
+ 
+ /* ===================================================================
+    应用语义色映射：颜色与控件样式由 ios.css 统一维护
+diff --git a/src/main.tsx b/src/main.tsx
+index acee6df..a087f8d 100644
+--- a/src/main.tsx
++++ b/src/main.tsx
+@@ -4,6 +4,8 @@ import ReactDOM from "react-dom/client";
+ import StartupGate from "./app/startup/LaunchAnimation";
+ import { useDesktopSurfaceIconSync } from "./shared/ui/brandMark";
+ import "./index.css";
++import "./shared/lib/prism";
++import { initMobileHaptics } from "./shared/lib/haptics";
+ import { installPlaybackPageEvents } from "./shared/diagnostics/playbackDiagnostics";
+ import { installGlobalErrorListeners, scheduleBootDiagnostics } from "./shared/diagnostics/runtimeDiagnostics";
+ import { hasAcceptedAgreement } from "./shared/storage/usageAgreement";
+@@ -34,6 +36,7 @@ function AcceptedAppHost({ onReady }: { onReady: () => void }) {
+ /** index.html 的 ES5 启动看门狗在首个成功 commit 后解除；协议签署可以慢慢来。 */
+ function StartupReady() {
+   useLocale();
++  React.useEffect(initMobileHaptics, []);
+   useDesktopSurfaceIconSync();
+   const [contentReady, setContentReady] = useState(false);
+   const markContentReady = useCallback(() => setContentReady(true), []);
+diff --git a/src/shared/lib/haptics.ts b/src/shared/lib/haptics.ts
+index 1fa410a..cdd1806 100644
+--- a/src/shared/lib/haptics.ts
++++ b/src/shared/lib/haptics.ts
+@@ -16,7 +16,7 @@ const PROFILES: Record<Exclude<HapticLevel, "off">, Record<HapticKind, readonly
+ 
+ const BUTTON_SELECTOR =
+   'button:not(:disabled), [role="button"]:not([aria-disabled="true"]), [role="switch"]:not([aria-disabled="true"]), [role="menuitemradio"]:not([aria-disabled="true"]), [role="tab"]:not([aria-disabled="true"]), summary';
+-const SKIP_SELECTOR = ".ios-overlay-backdrop, [data-no-haptic], [data-card]";
++const SKIP_SELECTOR = ".ios-overlay-backdrop, [data-no-haptic], :disabled, [aria-disabled=true]";
+ 
+ declare global {
+   interface Window {
+@@ -68,7 +68,7 @@ export function triggerHaptic(kind: HapticKind = "tap", overrideLevel?: HapticLe
+   const level = overrideLevel ?? currentLevel;
+   if (level === "off") return;
+   const now = Date.now();
+-  if (!overrideLevel && now - lastHapticAt < 28) return;
++  if (!overrideLevel && now - lastHapticAt < (isIos ? 62 : 28)) return;
+   lastHapticAt = now;
+   const [ms, amp] = PROFILES[level][kind];
+   try {
+@@ -91,15 +91,33 @@ export function initMobileHaptics(): () => void {
+   const controlAt = (target: EventTarget | null): Element | null => {
+     if (!(target instanceof Element)) return null;
+     const control = target.closest(BUTTON_SELECTOR);
+-    return control && !control.closest(SKIP_SELECTOR) ? control : null;
++    return control && !control.closest(SKIP_SELECTOR) && (isIos || !control.closest("[data-card]")) ? control : null;
++  };
++  // React may commit aria-checked before the document bubble listener runs.
++  const enabling = new WeakSet<MouseEvent>();
++  const rememberSwitch = (event: MouseEvent) => {
++    if (event.target instanceof Element && event.target.closest('[role="switch"][aria-checked="false"]')) enabling.add(event);
+   };
+   const onClick = (event: MouseEvent) => {
+     if (currentLevel === "off") return;
+-    if (!controlAt(event.target)) return;
+-    triggerHaptic("tap");
++    const control = controlAt(event.target);
++    if (!control) return;
++    if (isIos && control.matches('[role="switch"]')) {
++      triggerHaptic(enabling.has(event) ? "medium" : "tick");
++    } else if (isIos && control.matches('.silk-play, [data-haptic="medium"]')) {
++      triggerHaptic("medium");
++    } else if (isIos && control.matches('.ios-mobile-nav-item, [role="tab"], [role="menuitemradio"], .ios-segmented-items > button')) {
++      triggerHaptic("tick");
++    } else {
++      triggerHaptic("tap");
++    }
+   };
+   /* Bubble phase: handlers that suppress a drag's synthetic click (tab bar, tab swipe)
+      stop propagation before it reaches document, so only real taps vibrate. */
++  if (isIos) document.addEventListener("click", rememberSwitch, true);
+   document.addEventListener("click", onClick, { passive: true });
+-  return () => document.removeEventListener("click", onClick);
++  return () => {
++    document.removeEventListener("click", rememberSwitch, true);
++    document.removeEventListener("click", onClick);
++  };
+ }
+diff --git a/src/shared/lib/prism.ts b/src/shared/lib/prism.ts
+new file mode 100644
+index 0000000..cd1c9b2
+--- /dev/null
++++ b/src/shared/lib/prism.ts
+@@ -0,0 +1,51 @@
++import { isIos } from "../api/api";
++import { readStorage, STORAGE_KEYS } from "../storage/storage";
++
++export const palettes = ["iris", "lagoon", "pearl", "ember", "graphite"] as const;
++export const motions = ["off", "soft", "jelly"] as const;
++type Palette = typeof palettes[number];
++type Motion = typeof motions[number];
++
++function readChoice<T extends string>(key: typeof STORAGE_KEYS.prism | typeof STORAGE_KEYS.elastic, list: readonly T[], fallback: T): T {
++  const saved = readStorage(key);
++  return list.find(item => item === saved) ?? fallback;
++}
++export const appearance = {
++  palette: readChoice(STORAGE_KEYS.prism, palettes, "iris"),
++  motion: readChoice(STORAGE_KEYS.elastic, motions, "jelly"),
++};
++
++function apply() {
++  if (!isIos || typeof document === "undefined") return;
++  const root = document.documentElement;
++  root.dataset.prism = appearance.palette;
++  root.dataset.elastic = appearance.motion;
++}
++apply();
++
++export function setAppearance(palette: Palette, motion: Motion) {
++  appearance.palette = palette;
++  appearance.motion = motion;
++  apply();
++  try {
++    localStorage.setItem(STORAGE_KEYS.prism, palette);
++    localStorage.setItem(STORAGE_KEYS.elastic, motion);
++  } catch { /* Keep session choices if persistence is unavailable. */ }
++}
++
++export function springPage(el: HTMLElement | null | undefined, direction: number, settle = false) {
++  if (!el?.animate || !isIos || appearance.motion === "off" || document.hidden ||
++      document.documentElement.classList.contains("native-pip") ||
++      window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
++  const soft = appearance.motion === "soft";
++  const gain = (soft ? .45 : 1) * (settle ? .53 : 1);
++  const pose = (x: number, w: number, h: number, offset: number): Keyframe => ({
++    transform: "translate3d(" + (direction * x * gain) + "px,0,0) scale(" + (1+w*gain) + "," + (1+h*gain) + ")",
++    offset, easing: "cubic-bezier(.25,.65,.32,1)",
++  });
++  const animation = el.animate([
++    pose(settle ? 0 : 19, -.051, .014, 0), pose(-3, .021, -.009, .39),
++    pose(1, -.008, .004, .66), pose(-.3, .003, -.001, .85), pose(0,0,0,1),
++  ], { duration: soft ? 305 : settle ? 350 : 455 });
++  return () => animation.cancel();
++}
+diff --git a/src/shared/storage/storage.ts b/src/shared/storage/storage.ts
+index efedf77..f22a278 100644
+--- a/src/shared/storage/storage.ts
++++ b/src/shared/storage/storage.ts
+@@ -4,6 +4,8 @@ export const STORAGE_KEYS = {
+   app: "hghubx_app_v1",
+   swipeEp: "hghubx_swipe_ep_v2",
+   theme: "hghubx_theme",
++  prism: "hghubx_prism_v1",
++  elastic: "hghubx_motion_v1",
+   autoLine: "hghubx_auto_line",
+   locale: "hghubx_locale",
+   haptic: "hghubx_haptic_v1",
+diff --git a/src/styles/ios.css b/src/styles/ios.css
+index d2c451f..c66a63b 100644
+--- a/src/styles/ios.css
++++ b/src/styles/ios.css
+@@ -1374,3 +1374,75 @@ html.native-pip [data-hg-pip-target="1"] > video {
+   opacity:1 !important;
+   transform:none !important;
+ }
++
++/* iPhone 夜蓝与瓷白。保留系统高对比度及减少动态效果。 */
++@media (forced-colors: none) {
++  .plat-ios {
++    --p-canvas:#080d16; --p-bg:#0d131e; --p-s1:#161f2d; --p-s2:#1d2839;
++    --p-s3:#243145; --p-s4:#35465e; --p-on:#f4f8ff; --p-mut:#bdcadc; --p-dim:#94a6bf;
++    --p-primary:#e4f2ff; --p-on-primary:#0c1a2e; --p-accent:#87d5ff;
++    --p-pc:#163754; --p-on-pc:#d3efff; --p-sec:#1c3046; --p-on-sec:#dfedff;
++    --p-glow:rgb(89 188 255 / .16); --p-tint:rgb(104 197 255 / .15);
++    --motion-paper:var(--p-bg); --motion-paper-2:var(--p-s2);
++    --motion-ink:var(--p-primary); --motion-on-ink:var(--p-on-primary); --motion-accent:var(--p-accent);
++    --glass-bg-strong:rgb(21 31 46 / .96); --glass-bg:rgb(20 30 45 / .9);
++    --ios-edge:rgb(183 211 248 / .13); --ios-glass:var(--p-s1); --glass-blur:10px;
++    --surface-shadow:0 5px 16px #03071324,inset 0 1px #ffffff12;
++    --r-md:18px; --r-lg:26px;
++  }
++  html.theme-light .plat-ios {
++    --p-canvas:#eaf0f7; --p-bg:#f1f5fa; --p-s1:#fff; --p-s2:#f7faff;
++    --p-s3:#e5ecf5; --p-s4:#cfdbe9; --p-on:#101d31; --p-mut:#425571; --p-dim:#596c87;
++    --p-primary:#142d4c; --p-on-primary:#fff; --p-accent:#0066ac;
++    --p-pc:#d9edff; --p-on-pc:#003861; --p-sec:#e3effa; --p-on-sec:#19476d;
++    --p-tint:rgb(0 110 200 / .1); --ios-edge:rgb(29 58 96 / .12);
++    --glass-bg-strong:rgb(250 252 255 / .97); --glass-bg:rgb(243 249 255 / .93);
++    --surface-shadow:0 4px 14px #15355b0c,inset 0 1px #fff;
++  }
++  .plat-ios .ios-page-title { font-weight:730; letter-spacing:-.025em; }
++  .plat-ios :is(.ios-setting-group,.ios-account-card,.ios-dialog) {
++    background:linear-gradient(155deg,var(--p-s1),var(--p-s2));
++    box-shadow:var(--surface-shadow),inset 0 0 0 1px var(--ios-edge);
++    -webkit-backdrop-filter:none; backdrop-filter:none;
++  }
++  .plat-ios .ios-form.ios-search-form { background:var(--p-s1); border:1px solid var(--ios-edge); box-shadow:var(--surface-shadow); }
++  .plat-ios .ios-segmented { background:var(--p-s3); border-radius:16px; }
++  .plat-ios .ios-segmented-indicator { border-radius:12px; box-shadow:0 2px 5px #03162522; }
++  .plat-ios .ios-poster-art { border-radius:15px; box-shadow:0 3px 8px #0002; }
++  .plat-ios .ios-switch-thumb { background:#fff; box-shadow:0 1px 4px #08142642; }
++  .plat-ios .ios-switch[data-state=on] .ios-switch-track { background:#057ac4; border-color:#60caff80; }
++  .plat-ios .ios-mobile-nav .hg-glass {
++    background:linear-gradient(165deg,#243347f7,#101928f7);
++    border:1px solid #c6e3ff33; box-shadow:0 7px 20px #01071340,inset 0 1px #ffffff14;
++    -webkit-backdrop-filter:none; backdrop-filter:none;
++  }
++  html.theme-light .plat-ios .ios-mobile-nav:not([data-over-video=true]) .hg-glass {
++    background:linear-gradient(155deg,#fffffff9,#eef6fff7); border-color:#fff;
++    box-shadow:0 6px 20px #16365e24,inset 0 -1px #173a6017;
++    -webkit-backdrop-filter:none; backdrop-filter:none;
++  }
++  .plat-ios .ios-mobile-nav .hg-drop>.ios-liquid-fill,
++  html.theme-light .plat-ios .ios-mobile-nav:not([data-over-video=true]) .hg-drop>.ios-liquid-fill {
++    background:linear-gradient(135deg,#bcecff,#8accff); border:0; box-shadow:inset 0 1px #fff9,0 2px 6px #0717271f;
++  }
++  .plat-ios .ios-mobile-nav .ios-mobile-nav-item:is([aria-current=page],[data-preview=true]),
++  html.theme-light .plat-ios .ios-mobile-nav:not([data-over-video=true]) .ios-mobile-nav-item:is([aria-current=page],[data-preview=true]) { color:#082640; text-shadow:none; }
++  .plat-ios .ios-mobile-nav .ios-nav-glow { display:none; }
++  .plat-ios .ios-mobile-nav .hg-drop:not(.is-dragging) { transition-duration:.21s; }
++  .plat-ios .mobile-video-meta-copy p { letter-spacing:.01em; line-height:1.45; color:white; }
++  .plat-ios .mobile-fs-title { font-weight:650; }
++  .plat-ios :is(.mobile-fs-btn,.mobile-fs-pill).hg-chip,
++  .plat-ios .mobile-playback-dock :is(.mobile-playback-fullscreen,.mobile-playback-quick:not(.is-on),.mobile-playback-episodes) {
++    background:rgb(15 26 43 / .82); box-shadow:inset 0 0 0 1px #daecff33;
++    color:#eef8ff; -webkit-backdrop-filter:none; backdrop-filter:none;
++  }
++  .silk-play {
++    background:linear-gradient(145deg,#223851e6,#0a1629ed)!important;
++    box-shadow:inset 0 0 0 1px #c8eaff69,inset 0 2px #ffffff1f,0 6px 18px #0004!important;
++  }
++  .silk-play svg { color:#d8f3ff; }
++}
++@media (prefers-reduced-motion:no-preference) {
++  .silk-play { animation:silk-pause .16s cubic-bezier(.2,.8,.2,1); }
++}
++@keyframes silk-pause { from { opacity:0; transform:scale(.86); } to { opacity:1; transform:scale(1); } }
+diff --git a/src/styles/prism.css b/src/styles/prism.css
+new file mode 100644
+index 0000000..55d4dfd
+--- /dev/null
++++ b/src/styles/prism.css
+@@ -0,0 +1,144 @@
++/* Palette tokens are shared by the interface and the live material samples. */
++html[data-prism=iris], [data-gem=iris] {
++  --gem-deep:#27145b; --gem-mid:#8356ee; --gem-bright:#ccb2ff; --gem-ice:#9ceaff; --gem-ink:#643ad0;
++  --night:#0e0d18; --plane:#1b192a; --tint:#34294f; --paper:#f3f1fc; --mist:#eae3ff;
++}
++html[data-prism=lagoon], [data-gem=lagoon] {
++  --gem-deep:#003944; --gem-mid:#099e9b; --gem-bright:#70f4d0; --gem-ice:#b1ebff; --gem-ink:#007569;
++  --night:#081515; --plane:#112726; --tint:#153f3d; --paper:#edf7f4; --mist:#cef2e8;
++}
++html[data-prism=pearl], [data-gem=pearl] {
++  --gem-deep:#522748; --gem-mid:#cb6699; --gem-bright:#ffbbd7; --gem-ice:#ffe5c9; --gem-ink:#a62c67;
++  --night:#170f16; --plane:#291c28; --tint:#49253e; --paper:#fff3f7; --mist:#ffe1ed;
++}
++html[data-prism=ember], [data-gem=ember] {
++  --gem-deep:#632621; --gem-mid:#e1612d; --gem-bright:#ffc780; --gem-ice:#ffefc8; --gem-ink:#a5470a;
++  --night:#17110e; --plane:#28201c; --tint:#492e1b; --paper:#fcf5ec; --mist:#ffe5c7;
++}
++html[data-prism=graphite], [data-gem=graphite] {
++  --gem-deep:#1b202b; --gem-mid:#7588a2; --gem-bright:#d5e3f3; --gem-ice:#fff; --gem-ink:#37485e;
++  --night:#0a0d11; --plane:#1a1e24; --tint:#303943; --paper:#f2f4f7; --mist:#dfe5ef;
++}
++
++.prism-studio {
++  position:relative; margin:0 0 16px; border-radius:26px; padding:5px;
++  background:var(--p-s1); box-shadow:inset 0 0 0 1px var(--ios-edge),0 7px 22px #0805130d;
++}
++.prism-hero {
++  position:relative; isolation:isolate; overflow:hidden; border-radius:22px;
++  padding:20px 20px 13px; color:#fff; background:radial-gradient(ellipse at 82% 75%,var(--gem-mid),transparent 68%),linear-gradient(120deg,#100e1c,var(--gem-deep));
++}
++.prism-hero::after {
++  position:absolute; inset:0; z-index:-1; content:""; border-radius:inherit;
++  background:linear-gradient(105deg,#06041370,transparent 68%),linear-gradient(0deg,#07061466,transparent 55%);
++  box-shadow:inset 0 1px 1px #ffffff45,inset 0 0 0 1px #ffffff13;
++}
++.prism-art { position:absolute; z-index:-2; height:100%; width:100%; max-width:480px; top:0; right:0; }
++.prism-label { font-weight:550; font-size:12px; line-height:18px; color:#fffe; display:flex; align-items:center; gap:6px; letter-spacing:.08em; }
++.prism-label svg { color:var(--gem-ice); }
++.prism-hero strong { display:block; margin:6px 0 14px; font-size:26px; line-height:1.25; font-weight:680; letter-spacing:.015em; }
++.prism-palette { display:flex; width:fit-content; margin-left:-7px; padding:0 4px; background:#100b21a6; border-radius:40px; box-shadow:inset 0 0 0 1px #ffffff29,0 4px 14px #09031924; }
++.prism-palette .ios-button { width:44px; height:44px; display:grid; place-items:center; padding:0; background:none; }
++.prism-palette span {
++  width:26px; height:26px; border-radius:50%; position:relative;
++  background:radial-gradient(ellipse at 32% 20%,#fff9,transparent 29%),linear-gradient(145deg,var(--gem-ice),var(--gem-mid) 47%,var(--gem-deep) 62%,var(--gem-bright) 90%);
++  box-shadow:inset 0 0 0 1px #ffffff50,0 2px 4px #0004;
++}
++.prism-palette [aria-pressed=true] span::after { content:""; position:absolute; inset:-5px; border-radius:50%; border:2px solid white; }
++.prism-motion { padding:11px 9px 6px 14px; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
++.prism-motion>span { font-weight:600; font-size:14px; color:var(--p-on); }
++.prism-studio .prism-motion .ios-segmented { flex:1; min-width:148px; max-width:212px; border-radius:25px; background:var(--p-bg); border:0; }
++.prism-motion .ios-segmented-items>.ios-button { font-size:13px; min-height:36px; padding:5px 2px; white-space:normal; }
++.prism-motion .ios-segmented-indicator { border-radius:24px; }
++@media(max-width:360px) {
++  .prism-hero { padding-inline:14px; }
++  .prism-motion { padding-inline:7px; gap:6px; }
++  .prism-palette .ios-button { width:40px; }
++}
++@media(forced-colors:none) {
++  html[data-prism] .plat-ios {
++    --p-bg:var(--night); --p-canvas:var(--night); --p-s1:var(--plane); --p-s2:var(--plane); --p-s3:var(--tint); --p-s4:var(--tint);
++    --p-primary:var(--gem-bright); --p-on-primary:#11101a; --p-on:#f9f8ff; --p-mut:#c4c2d0; --p-dim:#a09eaf;
++    --p-pc:var(--tint); --p-on-pc:var(--gem-bright); --p-accent:var(--gem-bright);
++    --p-sec:var(--tint); --p-on-sec:var(--gem-ice); --p-tint:var(--tint);
++    --ios-edge:#ffffff13; --glass-bg:var(--plane); --glass-bg-strong:var(--tint);
++    --p-glow:var(--tint); --r-md:20px; --ios-glass-solid:var(--plane);
++    --material-light:#ffffff08; --material-line:#ffffff19; --material-shade:#0000001c;
++  }
++  html.theme-light[data-prism] .plat-ios {
++    --p-bg:var(--paper); --p-canvas:var(--paper); --p-s1:white; --p-s2:#ffffff; --p-s3:var(--mist); --p-s4:#d9d9e0;
++    --p-primary:var(--gem-ink); --p-on-primary:white; --p-on:#171623; --p-mut:#525163; --p-dim:#686778;
++    --p-pc:var(--mist); --p-on-pc:var(--gem-ink); --p-accent:var(--gem-ink);
++    --p-sec:var(--mist); --p-on-sec:var(--gem-ink); --p-tint:var(--mist);
++    --ios-edge:#17112b10; --glass-bg:white; --glass-bg-strong:var(--mist); --ios-glass-solid:white;
++    --p-glow:var(--mist); --material-light:#fff9; --material-line:#fff; --material-shade:#21123e0a;
++  }
++  html[data-prism] .plat-ios :is(.ios-settings-page,.ios-page:not(.hg-player-ui)) {
++    background:radial-gradient(ellipse 90% 280px at 95% 0,var(--p-pc),transparent),var(--p-bg);
++  }
++  html[data-prism] .plat-ios .ios-settings-page>.ios-subpage-header { background:transparent; border-bottom:0; box-shadow:none; }
++  html[data-prism] .plat-ios .ios-settings-page .ios-subpage-bar { gap:12px; }
++  html[data-prism] .plat-ios .ios-settings-page h1 { font-weight:700; font-size:21px; }
++  html[data-prism] .plat-ios .ios-settings-page .ios-nav-btn { background:var(--p-s1); border-radius:50%; color:var(--p-on); }
++  html[data-prism] .plat-ios :is(.ios-setting-group,.ios-account-card,.ios-dialog,.ios-form.ios-search-form) {
++    background:linear-gradient(140deg,var(--material-light),transparent 55%),var(--p-s1);
++    border:0; box-shadow:inset 0 1px var(--material-line),inset 0 0 0 1px var(--ios-edge),0 4px 14px var(--material-shade);
++  }
++  html[data-prism] .plat-ios .ios-settings-section { margin-bottom:9px; }
++  html[data-prism] .plat-ios .ios-settings-trigger.ios-button { gap:14px; padding:14px 16px; }
++  html[data-prism] .plat-ios .ios-setting-icon { width:38px; height:38px; border-radius:14px; color:var(--p-accent); background:var(--p-pc); box-shadow:inset 0 1px var(--material-line); }
++  html[data-prism] .plat-ios .ios-settings-chevron { color:var(--p-dim); width:15px; }
++  html[data-prism] .plat-ios .ios-settings-summary { color:var(--p-dim); }
++  html[data-prism] .plat-ios .ios-switch[data-state=on] .ios-switch-track { background:var(--gem-ink); border-color:var(--gem-mid); }
++  html[data-prism] .plat-ios .ios-mobile-nav .hg-glass,
++  html.theme-light[data-prism] .plat-ios .ios-mobile-nav:not([data-over-video=true]) .hg-glass {
++    background:linear-gradient(155deg,var(--material-light),transparent 68%),var(--p-s1);
++    border-color:var(--material-line); box-shadow:0 8px 23px var(--material-shade),0 2px 8px #0001,inset 0 1px var(--material-line);
++  }
++  html[data-prism] .plat-ios .ios-mobile-nav[data-over-video=true] .hg-glass { background:linear-gradient(135deg,#252331fa,#11101af5); }
++  html[data-prism] .plat-ios .ios-mobile-nav .hg-drop>.ios-liquid-fill,
++  html.theme-light[data-prism] .plat-ios .ios-mobile-nav:not([data-over-video=true]) .hg-drop>.ios-liquid-fill {
++    background:linear-gradient(130deg,var(--gem-ice),var(--gem-bright) 78%); box-shadow:inset 0 1px 1px white,inset 0 -2px 3px #23135a18,0 3px 9px #0002;
++  }
++  html[data-prism] .plat-ios .ios-mobile-nav .hg-glass .ios-mobile-nav-item:is([aria-current=page],[data-preview=true]) { color:#171327; }
++  html[data-prism] .plat-ios .ios-mobile-nav .hg-glass[data-dragging=true] .ios-mobile-nav-item[aria-current=page]:not([data-preview=true]) { color:var(--p-mut); }
++  html[data-prism] .silk-play { background:linear-gradient(140deg,var(--gem-deep),#0b0915f0)!important; box-shadow:inset 0 0 0 1px #ffffff66,0 5px 20px #0005!important; }
++  html[data-prism] .silk-play svg { color:var(--gem-ice); }
++  html[data-prism] .plat-ios :is(.mobile-fs-btn,.mobile-fs-pill).hg-chip,
++  html[data-prism] .plat-ios .mobile-playback-dock :is(.mobile-playback-fullscreen,.mobile-playback-quick:not(.is-on),.mobile-playback-episodes) {
++    background:linear-gradient(145deg,#ffffff10,transparent),#14121ee0; color:#fff; box-shadow:inset 0 1px #ffffff2e,inset 0 0 0 1px #ffffff14;
++  }
++  html[data-prism] .plat-ios .mobile-playback-quick.is-on { color:var(--gem-bright); }
++}
++@keyframes prism-push {
++  0% { transform:translate3d(38px,0,0) scale(.94,1.016); opacity:.72; }
++  39% { transform:translate3d(-4px,0,0) scale(1.022,.99); opacity:1; }
++  67% { transform:translate3d(1px,0,0) scale(.992,1.004); }
++  85% { transform:scale(1.003,.999); }
++  100% { transform:none; }
++}
++@keyframes prism-pop {
++  0% { transform:scale(.8,1.08); }
++  42% { transform:scale(1.14,.91); }
++  72% { transform:scale(.96,1.04); }
++  100% { transform:none; }
++}
++@media(prefers-reduced-motion:no-preference) {
++  html[data-elastic=jelly]:not(.native-pip) .plat-ios .a-page-in { animation:prism-push .45s cubic-bezier(.25,.65,.32,1) both; }
++  html[data-elastic=soft] .plat-ios .a-page-in { animation-duration:.29s; animation-timing-function:cubic-bezier(.22,1.25,.42,1); }
++  html[data-elastic=jelly] .plat-ios .ios-mobile-nav .hg-drop:not(.is-dragging),
++  html[data-elastic=jelly] .plat-ios .ios-segmented-indicator { transition:transform .42s cubic-bezier(.25,1.23,.39,1); }
++  html[data-elastic=jelly] .plat-ios .ios-mobile-nav-item[aria-current=page]>.md3-nav-indicator,
++  html[data-elastic=jelly] .prism-palette [aria-pressed=true] span { animation:prism-pop .42s ease-out; }
++  html[data-elastic=jelly] .plat-ios .ios-settings-panel:not([hidden]) { animation:prism-push .38s cubic-bezier(.25,.65,.32,1); }
++}
++html[data-elastic=off] .plat-ios :is(.a-page-in,.ios-tab-active,.a-rise,.ios-page-heading) { animation:none!important; }
++html[data-elastic=off] .plat-ios .ios-mobile-nav .hg-drop { transition:none; }
++@media(prefers-reduced-motion:reduce) {
++  html[data-prism] .plat-ios :is(.a-page-in,.ios-tab-active,.ios-page-heading,.a-rise) { animation:none!important; }
++  html[data-prism] .plat-ios .ios-mobile-nav .hg-drop { transition:none!important; }
++}
++@media(forced-colors:active) {
++  .prism-palette [aria-pressed=true] span::after { border-color:Highlight; }
++  .prism-palette span { forced-color-adjust:none; }
++}

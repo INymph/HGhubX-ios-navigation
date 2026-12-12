@@ -1,4 +1,4 @@
-name: HGhubX Silk iOS
+name: HGhubX Prism iOS
 on: [push]
 permissions:
   contents: read
@@ -15,7 +15,7 @@ jobs:
           repository: zxsos/HGhubX
           ref: db5513f4c4b660258069362459fcfc526f4a500a
           path: source
-      - run: git -C source apply --check ../HGhubX-silk.patch && git -C source apply ../HGhubX-silk.patch
+      - run: git -C source apply --check ../HGhubX-prism.patch && git -C source apply ../HGhubX-prism.patch
       - uses: pnpm/action-setup@v4
         with:
           version: 11.25.0
@@ -42,10 +42,10 @@ jobs:
             /usr/libexec/PlistBuddy -c "Delete :NSCameraUsageDescription" "$plist" 2>/dev/null || true
             /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 扫描电视端二维码以配置视频源并同步数据" "$plist"
           done
-      - run: bash scripts/build-ios-unsigned.sh 3.8.2-Silk
+      - run: bash scripts/build-ios-unsigned.sh 3.8.2-Prism
         working-directory: source
       - uses: actions/upload-artifact@v4
         with:
-          name: HGhubX-Silk-iOS
+          name: HGhubX-Prism-iOS
           path: source/artifacts/*.ipa
           if-no-files-found: error

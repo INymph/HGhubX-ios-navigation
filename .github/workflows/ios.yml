@@ -1,5 +1,5 @@
-name: Build HGhubX for iPhone
-on: [push, workflow_dispatch]
+name: HGhubX Silk iOS
+on: [push]
 permissions:
   contents: read
 jobs:
@@ -13,15 +13,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: zxsos/HGhubX
-          ref: 6370c4412f8c7179018e1dcbb84ffb084c70b796
+          ref: db5513f4c4b660258069362459fcfc526f4a500a
           path: source
-      - run: git -C source apply --check ../HGhubX-navigation.patch && git -C source apply ../HGhubX-navigation.patch
+      - run: git -C source apply --check ../HGhubX-silk.patch && git -C source apply ../HGhubX-silk.patch
       - uses: pnpm/action-setup@v4
         with:
-          version: 10
+          version: 11.25.0
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
       - run: pnpm install --frozen-lockfile
         working-directory: source
       - uses: dtolnay/rust-toolchain@stable
@@ -31,7 +31,7 @@ jobs:
         working-directory: source
         run: |
           pnpm tauri ios init --ci
-          for plist in $(find src-tauri/gen/apple -name "Info.plist" 2>/dev/null); do
+          for plist in $(find src-tauri/gen/apple -name "Info.plist"); do
             for key in "UISupportedInterfaceOrientations" "UISupportedInterfaceOrientations~iphone" "UISupportedInterfaceOrientations~ipad"; do
               /usr/libexec/PlistBuddy -c "Delete :${key}" "$plist" 2>/dev/null || true
               /usr/libexec/PlistBuddy -c "Add :${key} array" "$plist"
@@ -39,15 +39,13 @@ jobs:
               /usr/libexec/PlistBuddy -c "Add :${key}:1 string UIInterfaceOrientationLandscapeLeft" "$plist"
               /usr/libexec/PlistBuddy -c "Add :${key}:2 string UIInterfaceOrientationLandscapeRight" "$plist"
             done
-            /usr/libexec/PlistBuddy -c "Delete :NSAppTransportSecurity" "$plist" 2>/dev/null || true
-            /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" "$plist"
-            /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoads bool true" "$plist"
+            /usr/libexec/PlistBuddy -c "Delete :NSCameraUsageDescription" "$plist" 2>/dev/null || true
+            /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 扫描电视端二维码以配置视频源并同步数据" "$plist"
           done
-      - run: bash scripts/build-ios-unsigned.sh 2.2.10-navigation
+      - run: bash scripts/build-ios-unsigned.sh 3.8.2-Silk
         working-directory: source
       - uses: actions/upload-artifact@v4
         with:
-          name: HGhubX-navigation-iOS
+          name: HGhubX-Silk-iOS
           path: source/artifacts/*.ipa
           if-no-files-found: error
-

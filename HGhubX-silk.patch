@@ -1,0 +1,377 @@
+diff --git a/i18n/packs/en.json b/i18n/packs/en.json
+index dfd1c00..0539b59 100644
+--- a/i18n/packs/en.json
++++ b/i18n/packs/en.json
+@@ -1063,7 +1063,7 @@
+     "feed.dismissTagActionHint": "Dismiss tag action hint",
+     "feed.dontShowAgain": "Don't show again",
+     "feed.doubleTapToGoBackSeconds": "Double-tap to go back {0} seconds",
+-    "feed.doubleTapToPauseOrPlay": "Double-tap to pause or play",
++    "feed.doubleTapToPauseOrPlay": "Tap to pause or play",
+     "feed.doubleTapToSkipSeconds": "Double-tap to skip {0} seconds",
+     "feed.enableEpisodeSwipe": "Enable episode swipe",
+     "feed.endOfList": "— End of list —",
+diff --git a/i18n/packs/th.json b/i18n/packs/th.json
+index 891dd67..49c8095 100644
+--- a/i18n/packs/th.json
++++ b/i18n/packs/th.json
+@@ -1009,7 +1009,7 @@
+     "feed.dismissTagActionHint": "ปิดคำแนะนำการใช้งานแท็ก",
+     "feed.dontShowAgain": "ไม่ต้องแสดงอีก",
+     "feed.doubleTapToGoBackSeconds": "แตะสองครั้งเพื่อย้อนกลับ {0} วินาที",
+-    "feed.doubleTapToPauseOrPlay": "แตะสองครั้งเพื่อหยุดหรือเล่น",
++    "feed.doubleTapToPauseOrPlay": "แตะเพื่อหยุดหรือเล่น",
+     "feed.doubleTapToSkipSeconds": "แตะสองครั้งเพื่อข้าม {0} วินาที",
+     "feed.enableEpisodeSwipe": "เปิดการปัดขึ้นลงเพื่อเปลี่ยนตอน",
+     "feed.endOfList": "— จบรายการ —",
+diff --git a/i18n/packs/zh-CN.json b/i18n/packs/zh-CN.json
+index 03a0f80..cb2f9bc 100644
+--- a/i18n/packs/zh-CN.json
++++ b/i18n/packs/zh-CN.json
+@@ -1063,7 +1063,7 @@
+     "feed.dismissTagActionHint": "不再显示标签操作提示",
+     "feed.dontShowAgain": "不再显示",
+     "feed.doubleTapToGoBackSeconds": "双击后退 {0} 秒",
+-    "feed.doubleTapToPauseOrPlay": "双击暂停/播放",
++    "feed.doubleTapToPauseOrPlay": "单击暂停/播放",
+     "feed.doubleTapToSkipSeconds": "双击前进 {0} 秒",
+     "feed.enableEpisodeSwipe": "开启上下划切集",
+     "feed.endOfList": "— 到底啦 —",
+diff --git a/i18n/packs/zh-TW.json b/i18n/packs/zh-TW.json
+index 3d2d216..8b27aea 100644
+--- a/i18n/packs/zh-TW.json
++++ b/i18n/packs/zh-TW.json
+@@ -1063,7 +1063,7 @@
+     "feed.dismissTagActionHint": "不再顯示標籤操作提示",
+     "feed.dontShowAgain": "不再顯示",
+     "feed.doubleTapToGoBackSeconds": "點兩下後退 {0} 秒",
+-    "feed.doubleTapToPauseOrPlay": "點兩下暫停/播放",
++    "feed.doubleTapToPauseOrPlay": "輕點暫停/播放",
+     "feed.doubleTapToSkipSeconds": "點兩下前進 {0} 秒",
+     "feed.enableEpisodeSwipe": "開啟上下劃切集",
+     "feed.endOfList": "— 到底啦 —",
+diff --git a/src/features/feed/FeedItemChrome.tsx b/src/features/feed/FeedItemChrome.tsx
+index cd86b01..9a7c927 100644
+--- a/src/features/feed/FeedItemChrome.tsx
++++ b/src/features/feed/FeedItemChrome.tsx
+@@ -449,7 +449,7 @@ const FeedItemChrome = memo(function FeedItemChrome({
+       {isActive && !playbackDisabled && paused && !err && !scrubbing && (
+         <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
+           <Button type="button" aria-label={tr("settings.group.playback")} onClick={onTogglePlay}
+-            className="w-[66px] h-[66px] rounded-full flex items-center justify-center pointer-events-auto pressable"
++            className="silk-play w-[66px] h-[66px] rounded-full flex items-center justify-center pointer-events-auto pressable"
+             style={{ background: "rgba(0,0,0,.64)", boxShadow: "inset 0 0 0 1px rgba(255,255,255,.14)" }}>
+             <IPlayF size={28} className="hg-ink ml-0.5" />
+           </Button>
+diff --git a/src/features/feed/scrubPreviewStore.tsx b/src/features/feed/scrubPreviewStore.tsx
+index 9750b2e..3b81160 100644
+--- a/src/features/feed/scrubPreviewStore.tsx
++++ b/src/features/feed/scrubPreviewStore.tsx
+@@ -12,6 +12,11 @@ export type ScrubPreviewStore = {
+ /** Keeps 60–120 Hz scrub preview fractions out of Feed's page-sized React state tree. */
+ export function createScrubPreviewStore(): ScrubPreviewStore {
+   let value: ScrubPreview = null;
++  let frame = 0;
++  const notify = () => {
++    frame = 0;
++    listeners.forEach((listener) => listener());
++  };
+   const listeners = new Set<() => void>();
+   return {
+     getSnapshot: () => value,
+@@ -22,8 +27,14 @@ export function createScrubPreviewStore(): ScrubPreviewStore {
+     set: (next) => {
+       const normalized = next !== null && Number.isFinite(next) ? Math.max(0, Math.min(1, next)) : null;
+       if (normalized === value) return;
++      const immediate = value === null || normalized === null;
+       value = normalized;
+-      listeners.forEach((listener) => listener());
++      if (immediate) {
++        if (frame) window.cancelAnimationFrame(frame);
++        notify();
++      } else if (!frame) {
++        frame = window.requestAnimationFrame(notify);
++      }
+     },
+   };
+ }
+diff --git a/src/features/feed/useFeedTouchGestures.ts b/src/features/feed/useFeedTouchGestures.ts
+index 04bd7df..23cda4c 100644
+--- a/src/features/feed/useFeedTouchGestures.ts
++++ b/src/features/feed/useFeedTouchGestures.ts
+@@ -91,7 +91,7 @@ export function useFeedTouchGestures({
+   const gesture = useRef<{
+     pointerId: number; x: number; y: number; clientX: number; clientY: number; startY: number; t: number; panAt: number; timer: number | null;
+     mode: "idle" | "hold" | "scrub" | "pan"; base: number; width: number; playing: boolean;
+-    revealOnly: boolean; dragged: boolean;
++    dragged: boolean;
+     zone: GestureZone; hold: SpeedHold | null; rect: HoldRect; rotation: HoldRotation;
+   } | null>(null);
+   const chromeSwipe = useRef<{
+@@ -99,7 +99,7 @@ export function useFeedTouchGestures({
+     axis: "none" | "vertical" | "horizontal"; dragged: boolean;
+   } | null>(null);
+   const suppressChromeClickUntil = useRef(0);
+-  const lastTapRef = useRef<{ timer: number; clean: boolean; idle: boolean; x: number; y: number; clientX: number; clientY: number; zone: GestureZone } | null>(null);
++  const lastTapRef = useRef<{ timer: number; clientX: number; clientY: number; zone: GestureZone } | null>(null);
+   const clearTap = () => {
+     window.clearTimeout(lastTapRef.current?.timer);
+     lastTapRef.current = null;
+@@ -304,7 +304,7 @@ export function useFeedTouchGestures({
+       mode: "idle" as const,
+       zone, hold: null as SpeedHold | null, rect, rotation,
+       playing: videoRef.current?.el()?.paused === false,
+-      revealOnly, dragged: false,
++      dragged: false,
+       timer: holdEnabled ? window.setTimeout(() => {
+         const cur = gesture.current;
+         if (!cur || cur.pointerId !== pointerId || cur.mode !== "idle" || document.hidden) return;
+@@ -411,9 +411,9 @@ export function useFeedTouchGestures({
+       const total = Number.isFinite(rawTotal) && rawTotal > 0 ? rawTotal : 0;
+       if (!total) return;
+       const target = Math.max(0, Math.min(total, g.base + (dx / g.width) * total));
++      if (scrubTarget.current === null) setGestureScrubbing(true);
+       scrubTarget.current = target;
+       scrubPreview.set(target / total);
+-      setGestureScrubbing(true);
+     }
+   };
+ 
+@@ -460,6 +460,7 @@ export function useFeedTouchGestures({
+     if (g.mode === "scrub") {
+       const target = scrubTarget.current;
+       if (!cancelled && target != null) {
++        triggerHaptic("tick");
+         videoRef.current?.seek(target, "mobile_gesture");
+         playbackClock.publish(target);
+       }
+@@ -484,22 +485,24 @@ export function useFeedTouchGestures({
+     if (!cancelled && g.mode === "idle" && Date.now() - g.t < HOLD_DELAY_MS) {
+       const first = lastTapRef.current;
+       clearTap();
+-      if (first && first.zone === g.zone && Math.hypot(first.clientX - g.clientX, first.clientY - g.clientY) <= 48) {
+-        arm();
+-        if (g.zone === "center") videoRef.current?.toggle();
+-        else jump(g.zone);
++      const togglePlayback = () => {
++        const handle = videoRef.current;
++        if (!activeRef.current || controlsLocked || document.hidden || !handle?.isActive()) return;
++        if (clean) setClean(false);
++        wake();
++        triggerHaptic(handle.el()?.paused ? "medium" : "tap");
++        handle.toggle();
++      };
++      if (g.zone === "center") {
++        togglePlayback();
++      } else if (first && first.zone === g.zone && Math.hypot(first.clientX - g.clientX, first.clientY - g.clientY) <= 48) {
++        jump(g.zone);
+       } else {
+-        const nextClean = !clean;
+-        const nextIdle = !idle;
+-        const wasFs = fs;
+-        const revealOnly = g.revealOnly;
+         lastTapRef.current = {
+-          clean, idle, x: g.x, y: g.y, clientX: g.clientX, clientY: g.clientY, zone: g.zone,
++          clientX: g.clientX, clientY: g.clientY, zone: g.zone,
+           timer: window.setTimeout(() => {
+             lastTapRef.current = null;
+-            if (revealOnly || !activeRef.current) return;
+-            setClean(nextClean);
+-            if (wasFs) setIdle(nextIdle);
++            togglePlayback();
+           }, DOUBLE_TAP_MS),
+         };
+       }
+@@ -585,6 +588,7 @@ export function useFeedTouchGestures({
+ 
+   const onBarDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+     if (e.button !== 0 && e.pointerType !== "touch") return;
++    clearTap();
+     e.stopPropagation();
+     barRef.current = e.currentTarget;
+     barRectRef.current = e.currentTarget.getBoundingClientRect();
+@@ -623,6 +627,7 @@ export function useFeedTouchGestures({
+     if (pct != null && duration) {
+       const target = pct * duration;
+       videoRef.current?.trace("seek.input.up", { input: "mobile_bar", target });
++      triggerHaptic("tick");
+       videoRef.current?.seek(target, "mobile_bar");
+       playbackClock.publish(target);
+     }
+diff --git a/src/features/playback/PlaybackProgress.tsx b/src/features/playback/PlaybackProgress.tsx
+index 6eba27e..e6917e0 100644
+--- a/src/features/playback/PlaybackProgress.tsx
++++ b/src/features/playback/PlaybackProgress.tsx
+@@ -38,7 +38,7 @@ export function PlaybackProgress({ clock, duration, preview = null, previewStore
+   const live = active && docVisible;
+   const time = useSyncExternalStore(live ? clock.subscribe : noopSubscribe, clock.getSnapshot, clock.getSnapshot);
+   const livePreview = useSyncExternalStore(
+-    previewStore ? previewStore.subscribe : noopSubscribe,
++    live && previewStore ? previewStore.subscribe : noopSubscribe,
+     previewStore ? previewStore.getSnapshot : nullSnapshot,
+     nullSnapshot,
+   );
+diff --git a/src/features/playback/Player.tsx b/src/features/playback/Player.tsx
+index e5455ff..e6c4aee 100644
+--- a/src/features/playback/Player.tsx
++++ b/src/features/playback/Player.tsx
+@@ -1,3 +1,4 @@
++import { triggerHaptic } from "../../shared/lib/haptics";
+ import { Button, Input } from "../../shared/ui/ios/controls";
+ import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+ import { createPortal } from "react-dom";
+@@ -143,8 +144,11 @@ export default function Player({
+   const [errMsg, setErrMsg] = useState<string>("");
+   const [controlsLocked, setControlsLocked] = useState(false);
+   useEffect(() => {
+-    if (!playing || waiting || errMsg || !active || controlsLocked) setControlsHidden(false);
+-  }, [playing, waiting, errMsg, active, controlsLocked]);
++    setControlsHidden(false);
++    if (!isMobile || !controls || !playing || waiting || errMsg || !active || controlsLocked || scrubbing) return;
++    const timer = window.setTimeout(() => setControlsHidden(true), 3200);
++    return () => window.clearTimeout(timer);
++  }, [playing, waiting, errMsg, active, controlsLocked, controls, scrubbing, full, src]);
+ 
+   const handleSeekInteraction = useCallback((phase: string, input: string, target: number, pointerTarget?: number) => {
+     surfaceRef.current?.trace(`seek.input.${phase}`, { input, target, pointer_target: pointerTarget });
+@@ -278,10 +282,8 @@ export default function Player({
+     ? !hideInlineControls
+     : (!fineHover || !playing || scrubbing || hovered || focusWithin));
+   const onSurfaceClick = () => {
+-    if (isMobile && controls && playing) {
+-      setControlsHidden((hidden) => !hidden);
+-      return;
+-    }
++    if (!active || controlsLocked) return;
++    triggerHaptic(playing ? "tap" : "medium");
+     toggle();
+   };
+   const surfaceDiagnosticContext = useMemo(
+@@ -348,7 +350,7 @@ export default function Player({
+           {!playing && !waiting && !errMsg && !controlsLocked && (
+             <Button onClick={toggle} aria-label={tr("settings.group.playback")}
+               className="absolute inset-0 flex items-center justify-center">
+-              <span className="w-16 h-16 rounded-full bg-black/60 flex items-center justify-center elev-2 pressable">
++              <span className="silk-play w-16 h-16 rounded-full bg-black/60 flex items-center justify-center elev-2 pressable">
+                 <IPlayF size={26} className="text-white ml-0.5" />
+               </span>
+             </Button>
+diff --git a/src/shared/lib/haptics.ts b/src/shared/lib/haptics.ts
+index 1fa410a..c627e1a 100644
+--- a/src/shared/lib/haptics.ts
++++ b/src/shared/lib/haptics.ts
+@@ -68,7 +68,7 @@ export function triggerHaptic(kind: HapticKind = "tap", overrideLevel?: HapticLe
+   const level = overrideLevel ?? currentLevel;
+   if (level === "off") return;
+   const now = Date.now();
+-  if (!overrideLevel && now - lastHapticAt < 28) return;
++  if (!overrideLevel && now - lastHapticAt < (isIos ? 62 : 28)) return;
+   lastHapticAt = now;
+   const [ms, amp] = PROFILES[level][kind];
+   try {
+@@ -90,13 +90,23 @@ export function initMobileHaptics(): () => void {
+   if (!isMobile || typeof document === "undefined") return () => {};
+   const controlAt = (target: EventTarget | null): Element | null => {
+     if (!(target instanceof Element)) return null;
++    if (isIos && target.closest("[data-card]") && !target.closest("[data-no-haptic], :disabled, [aria-disabled=true]")) return target.closest("[data-card]");
+     const control = target.closest(BUTTON_SELECTOR);
+     return control && !control.closest(SKIP_SELECTOR) ? control : null;
+   };
+   const onClick = (event: MouseEvent) => {
+     if (currentLevel === "off") return;
+-    if (!controlAt(event.target)) return;
+-    triggerHaptic("tap");
++    const control = controlAt(event.target);
++    if (!control) return;
++    if (isIos && control.matches('[role="switch"]')) {
++      triggerHaptic(control.getAttribute("aria-checked") === "true" ? "tick" : "medium");
++    } else if (isIos && control.matches('.silk-play, [data-haptic="medium"]')) {
++      triggerHaptic("medium");
++    } else if (isIos && control.matches('.ios-mobile-nav-item, [role="tab"], [role="menuitemradio"], .ios-segmented-items > button')) {
++      triggerHaptic("tick");
++    } else {
++      triggerHaptic("tap");
++    }
+   };
+   /* Bubble phase: handlers that suppress a drag's synthetic click (tab bar, tab swipe)
+      stop propagation before it reaches document, so only real taps vibrate. */
+diff --git a/src/styles/ios.css b/src/styles/ios.css
+index d2c451f..c66a63b 100644
+--- a/src/styles/ios.css
++++ b/src/styles/ios.css
+@@ -1374,3 +1374,75 @@ html.native-pip [data-hg-pip-target="1"] > video {
+   opacity:1 !important;
+   transform:none !important;
+ }
++
++/* iPhone 夜蓝与瓷白。保留系统高对比度及减少动态效果。 */
++@media (forced-colors: none) {
++  .plat-ios {
++    --p-canvas:#080d16; --p-bg:#0d131e; --p-s1:#161f2d; --p-s2:#1d2839;
++    --p-s3:#243145; --p-s4:#35465e; --p-on:#f4f8ff; --p-mut:#bdcadc; --p-dim:#94a6bf;
++    --p-primary:#e4f2ff; --p-on-primary:#0c1a2e; --p-accent:#87d5ff;
++    --p-pc:#163754; --p-on-pc:#d3efff; --p-sec:#1c3046; --p-on-sec:#dfedff;
++    --p-glow:rgb(89 188 255 / .16); --p-tint:rgb(104 197 255 / .15);
++    --motion-paper:var(--p-bg); --motion-paper-2:var(--p-s2);
++    --motion-ink:var(--p-primary); --motion-on-ink:var(--p-on-primary); --motion-accent:var(--p-accent);
++    --glass-bg-strong:rgb(21 31 46 / .96); --glass-bg:rgb(20 30 45 / .9);
++    --ios-edge:rgb(183 211 248 / .13); --ios-glass:var(--p-s1); --glass-blur:10px;
++    --surface-shadow:0 5px 16px #03071324,inset 0 1px #ffffff12;
++    --r-md:18px; --r-lg:26px;
++  }
++  html.theme-light .plat-ios {
++    --p-canvas:#eaf0f7; --p-bg:#f1f5fa; --p-s1:#fff; --p-s2:#f7faff;
++    --p-s3:#e5ecf5; --p-s4:#cfdbe9; --p-on:#101d31; --p-mut:#425571; --p-dim:#596c87;
++    --p-primary:#142d4c; --p-on-primary:#fff; --p-accent:#0066ac;
++    --p-pc:#d9edff; --p-on-pc:#003861; --p-sec:#e3effa; --p-on-sec:#19476d;
++    --p-tint:rgb(0 110 200 / .1); --ios-edge:rgb(29 58 96 / .12);
++    --glass-bg-strong:rgb(250 252 255 / .97); --glass-bg:rgb(243 249 255 / .93);
++    --surface-shadow:0 4px 14px #15355b0c,inset 0 1px #fff;
++  }
++  .plat-ios .ios-page-title { font-weight:730; letter-spacing:-.025em; }
++  .plat-ios :is(.ios-setting-group,.ios-account-card,.ios-dialog) {
++    background:linear-gradient(155deg,var(--p-s1),var(--p-s2));
++    box-shadow:var(--surface-shadow),inset 0 0 0 1px var(--ios-edge);
++    -webkit-backdrop-filter:none; backdrop-filter:none;
++  }
++  .plat-ios .ios-form.ios-search-form { background:var(--p-s1); border:1px solid var(--ios-edge); box-shadow:var(--surface-shadow); }
++  .plat-ios .ios-segmented { background:var(--p-s3); border-radius:16px; }
++  .plat-ios .ios-segmented-indicator { border-radius:12px; box-shadow:0 2px 5px #03162522; }
++  .plat-ios .ios-poster-art { border-radius:15px; box-shadow:0 3px 8px #0002; }
++  .plat-ios .ios-switch-thumb { background:#fff; box-shadow:0 1px 4px #08142642; }
++  .plat-ios .ios-switch[data-state=on] .ios-switch-track { background:#057ac4; border-color:#60caff80; }
++  .plat-ios .ios-mobile-nav .hg-glass {
++    background:linear-gradient(165deg,#243347f7,#101928f7);
++    border:1px solid #c6e3ff33; box-shadow:0 7px 20px #01071340,inset 0 1px #ffffff14;
++    -webkit-backdrop-filter:none; backdrop-filter:none;
++  }
++  html.theme-light .plat-ios .ios-mobile-nav:not([data-over-video=true]) .hg-glass {
++    background:linear-gradient(155deg,#fffffff9,#eef6fff7); border-color:#fff;
++    box-shadow:0 6px 20px #16365e24,inset 0 -1px #173a6017;
++    -webkit-backdrop-filter:none; backdrop-filter:none;
++  }
++  .plat-ios .ios-mobile-nav .hg-drop>.ios-liquid-fill,
++  html.theme-light .plat-ios .ios-mobile-nav:not([data-over-video=true]) .hg-drop>.ios-liquid-fill {
++    background:linear-gradient(135deg,#bcecff,#8accff); border:0; box-shadow:inset 0 1px #fff9,0 2px 6px #0717271f;
++  }
++  .plat-ios .ios-mobile-nav .ios-mobile-nav-item:is([aria-current=page],[data-preview=true]),
++  html.theme-light .plat-ios .ios-mobile-nav:not([data-over-video=true]) .ios-mobile-nav-item:is([aria-current=page],[data-preview=true]) { color:#082640; text-shadow:none; }
++  .plat-ios .ios-mobile-nav .ios-nav-glow { display:none; }
++  .plat-ios .ios-mobile-nav .hg-drop:not(.is-dragging) { transition-duration:.21s; }
++  .plat-ios .mobile-video-meta-copy p { letter-spacing:.01em; line-height:1.45; color:white; }
++  .plat-ios .mobile-fs-title { font-weight:650; }
++  .plat-ios :is(.mobile-fs-btn,.mobile-fs-pill).hg-chip,
++  .plat-ios .mobile-playback-dock :is(.mobile-playback-fullscreen,.mobile-playback-quick:not(.is-on),.mobile-playback-episodes) {
++    background:rgb(15 26 43 / .82); box-shadow:inset 0 0 0 1px #daecff33;
++    color:#eef8ff; -webkit-backdrop-filter:none; backdrop-filter:none;
++  }
++  .silk-play {
++    background:linear-gradient(145deg,#223851e6,#0a1629ed)!important;
++    box-shadow:inset 0 0 0 1px #c8eaff69,inset 0 2px #ffffff1f,0 6px 18px #0004!important;
++  }
++  .silk-play svg { color:#d8f3ff; }
++}
++@media (prefers-reduced-motion:no-preference) {
++  .silk-play { animation:silk-pause .16s cubic-bezier(.2,.8,.2,1); }
++}
++@keyframes silk-pause { from { opacity:0; transform:scale(.86); } to { opacity:1; transform:scale(1); } }

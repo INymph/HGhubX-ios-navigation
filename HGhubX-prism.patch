@@ -513,10 +513,10 @@ index 1fa410a..cdd1806 100644
  }
 diff --git a/src/shared/lib/prism.ts b/src/shared/lib/prism.ts
 new file mode 100644
-index 0000000..cd1c9b2
+index 0000000..60d1382
 --- /dev/null
 +++ b/src/shared/lib/prism.ts
-@@ -0,0 +1,51 @@
+@@ -0,0 +1,53 @@
 +import { isIos } from "../api/api";
 +import { readStorage, STORAGE_KEYS } from "../storage/storage";
 +
@@ -558,8 +558,10 @@ index 0000000..cd1c9b2
 +      window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 +  const soft = appearance.motion === "soft";
 +  const gain = (soft ? .45 : 1) * (settle ? .53 : 1);
++  // Keep touch target dimensions stable on folding and split-screen devices.
++  const stretch = document.documentElement.dataset.iosDuoBarEdge ? 0 : gain;
 +  const pose = (x: number, w: number, h: number, offset: number): Keyframe => ({
-+    transform: "translate3d(" + (direction * x * gain) + "px,0,0) scale(" + (1+w*gain) + "," + (1+h*gain) + ")",
++    transform: "translate3d(" + (direction * x * gain) + "px,0,0) scale(" + (1+w*stretch) + "," + (1+h*stretch) + ")",
 +    offset, easing: "cubic-bezier(.25,.65,.32,1)",
 +  });
 +  const animation = el.animate([
@@ -663,10 +665,10 @@ index d2c451f..c66a63b 100644
 +@keyframes silk-pause { from { opacity:0; transform:scale(.86); } to { opacity:1; transform:scale(1); } }
 diff --git a/src/styles/prism.css b/src/styles/prism.css
 new file mode 100644
-index 0000000..55d4dfd
+index 0000000..e5b68cb
 --- /dev/null
 +++ b/src/styles/prism.css
-@@ -0,0 +1,144 @@
+@@ -0,0 +1,149 @@
 +/* Palette tokens are shared by the interface and the live material samples. */
 +html[data-prism=iris], [data-gem=iris] {
 +  --gem-deep:#27145b; --gem-mid:#8356ee; --gem-bright:#ccb2ff; --gem-ice:#9ceaff; --gem-ink:#643ad0;
@@ -810,4 +812,9 @@ index 0000000..55d4dfd
 +@media(forced-colors:active) {
 +  .prism-palette [aria-pressed=true] span::after { border-color:Highlight; }
 +  .prism-palette span { forced-color-adjust:none; }
++}
++@media(prefers-reduced-motion:no-preference) {
++  html[data-ios-duo-bar-edge][data-elastic=jelly]:not(.native-pip) .plat-ios :is(.a-page-in,.ios-settings-panel:not([hidden])) {
++    animation:motion-page-in .32s cubic-bezier(.2,1.32,.36,1) both;
++  }
 +}

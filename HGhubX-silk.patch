@@ -50,6 +50,28 @@ index 3d2d216..8b27aea 100644
      "feed.doubleTapToSkipSeconds": "點兩下前進 {0} 秒",
      "feed.enableEpisodeSwipe": "開啟上下劃切集",
      "feed.endOfList": "— 到底啦 —",
+diff --git a/src/app/App.tsx b/src/app/App.tsx
+index 2418151..5f49dd3 100644
+--- a/src/app/App.tsx
++++ b/src/app/App.tsx
+@@ -45,7 +45,7 @@ import { useEdgeSwipeBack } from "../shared/ui/hooks/useEdgeSwipeBack";
+ import { useLongPress } from "../shared/ui/hooks/useLongPress";
+ import { exitApp } from "../shared/lib/appLifecycle";
+ import { exitDocumentFullscreen, getFullscreenElement } from "../shared/lib/fullscreen";
+-import { initMobileHaptics, triggerHaptic } from "../shared/lib/haptics";
++import { triggerHaptic } from "../shared/lib/haptics";
+ import Home from "../features/feed/Home";
+ import { DuoSeatedDeckContext, HomeNavIdleContext, type HomeNavIdle } from "../features/feed/fsIdle";
+ import { Empty, ToastHost } from "../shared/ui/ui";
+@@ -2185,8 +2185,6 @@ const App = memo(function App() {
+     return () => document.removeEventListener("contextmenu", prevent);
+   }, []);
+ 
+-  useEffect(() => initMobileHaptics(), []);
+-
+   useEffect(() => {
+     if (!import.meta.env.DEV || sourceStateStatus !== "ready" || !activeSource?.capabilities.home) return;
+     const t = window.setTimeout(() => {
 diff --git a/src/features/feed/FeedItemChrome.tsx b/src/features/feed/FeedItemChrome.tsx
 index cd86b01..9a7c927 100644
 --- a/src/features/feed/FeedItemChrome.tsx
@@ -96,7 +118,7 @@ index 9750b2e..3b81160 100644
    };
  }
 diff --git a/src/features/feed/useFeedTouchGestures.ts b/src/features/feed/useFeedTouchGestures.ts
-index 04bd7df..23cda4c 100644
+index 04bd7df..6d85e6f 100644
 --- a/src/features/feed/useFeedTouchGestures.ts
 +++ b/src/features/feed/useFeedTouchGestures.ts
 @@ -91,7 +91,7 @@ export function useFeedTouchGestures({
@@ -155,9 +177,9 @@ index 04bd7df..23cda4c 100644
 -        else jump(g.zone);
 +      const togglePlayback = () => {
 +        const handle = videoRef.current;
-+        if (!activeRef.current || controlsLocked || document.hidden || !handle?.isActive()) return;
++        if (!activeRef.current || controlsLocked || document.hidden || !handle?.isActive() || !handle.el()) return;
 +        if (clean) setClean(false);
-+        wake();
++        if (idle) setIdle(false);
 +        triggerHaptic(handle.el()?.paused ? "medium" : "tap");
 +        handle.toggle();
 +      };
@@ -198,6 +220,14 @@ index 04bd7df..23cda4c 100644
        videoRef.current?.seek(target, "mobile_bar");
        playbackClock.publish(target);
      }
+@@ -637,6 +642,7 @@ export function useFeedTouchGestures({
+     if (isDesktop || controlsLocked || !active || showHoldGuide || fs || document.hidden || e.button !== 0 || !e.isPrimary) return;
+     const target = e.target instanceof Element ? e.target : null;
+     if (!target || target.closest("[data-playback-surface], [data-seek-bar], input, textarea, [contenteditable='true']")) return;
++    clearTap();
+     chromeSwipe.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, t: Date.now(), axisAt: 0, axis: "none", dragged: false };
+   };
+   const onChromeMove = (e: ReactPointerEvent<HTMLDivElement>) => {
 diff --git a/src/features/playback/PlaybackProgress.tsx b/src/features/playback/PlaybackProgress.tsx
 index 6eba27e..e6917e0 100644
 --- a/src/features/playback/PlaybackProgress.tsx
@@ -212,7 +242,7 @@ index 6eba27e..e6917e0 100644
      nullSnapshot,
    );
 diff --git a/src/features/playback/Player.tsx b/src/features/playback/Player.tsx
-index e5455ff..e6c4aee 100644
+index e5455ff..d1e1345 100644
 --- a/src/features/playback/Player.tsx
 +++ b/src/features/playback/Player.tsx
 @@ -1,3 +1,4 @@
@@ -247,19 +277,51 @@ index e5455ff..e6c4aee 100644
      toggle();
    };
    const surfaceDiagnosticContext = useMemo(
-@@ -348,7 +350,7 @@ export default function Player({
+@@ -346,9 +348,9 @@ export default function Player({
+           )}
+ 
            {!playing && !waiting && !errMsg && !controlsLocked && (
-             <Button onClick={toggle} aria-label={tr("settings.group.playback")}
+-            <Button onClick={toggle} aria-label={tr("settings.group.playback")}
++            <Button data-haptic="medium" onClick={toggle} aria-label={tr("settings.group.playback")}
                className="absolute inset-0 flex items-center justify-center">
 -              <span className="w-16 h-16 rounded-full bg-black/60 flex items-center justify-center elev-2 pressable">
 +              <span className="silk-play w-16 h-16 rounded-full bg-black/60 flex items-center justify-center elev-2 pressable">
                  <IPlayF size={26} className="text-white ml-0.5" />
                </span>
              </Button>
+diff --git a/src/main.tsx b/src/main.tsx
+index acee6df..0219779 100644
+--- a/src/main.tsx
++++ b/src/main.tsx
+@@ -4,6 +4,7 @@ import ReactDOM from "react-dom/client";
+ import StartupGate from "./app/startup/LaunchAnimation";
+ import { useDesktopSurfaceIconSync } from "./shared/ui/brandMark";
+ import "./index.css";
++import { initMobileHaptics } from "./shared/lib/haptics";
+ import { installPlaybackPageEvents } from "./shared/diagnostics/playbackDiagnostics";
+ import { installGlobalErrorListeners, scheduleBootDiagnostics } from "./shared/diagnostics/runtimeDiagnostics";
+ import { hasAcceptedAgreement } from "./shared/storage/usageAgreement";
+@@ -34,6 +35,7 @@ function AcceptedAppHost({ onReady }: { onReady: () => void }) {
+ /** index.html 的 ES5 启动看门狗在首个成功 commit 后解除；协议签署可以慢慢来。 */
+ function StartupReady() {
+   useLocale();
++  React.useEffect(initMobileHaptics, []);
+   useDesktopSurfaceIconSync();
+   const [contentReady, setContentReady] = useState(false);
+   const markContentReady = useCallback(() => setContentReady(true), []);
 diff --git a/src/shared/lib/haptics.ts b/src/shared/lib/haptics.ts
-index 1fa410a..c627e1a 100644
+index 1fa410a..cdd1806 100644
 --- a/src/shared/lib/haptics.ts
 +++ b/src/shared/lib/haptics.ts
+@@ -16,7 +16,7 @@ const PROFILES: Record<Exclude<HapticLevel, "off">, Record<HapticKind, readonly
+ 
+ const BUTTON_SELECTOR =
+   'button:not(:disabled), [role="button"]:not([aria-disabled="true"]), [role="switch"]:not([aria-disabled="true"]), [role="menuitemradio"]:not([aria-disabled="true"]), [role="tab"]:not([aria-disabled="true"]), summary';
+-const SKIP_SELECTOR = ".ios-overlay-backdrop, [data-no-haptic], [data-card]";
++const SKIP_SELECTOR = ".ios-overlay-backdrop, [data-no-haptic], :disabled, [aria-disabled=true]";
+ 
+ declare global {
+   interface Window {
 @@ -68,7 +68,7 @@ export function triggerHaptic(kind: HapticKind = "tap", overrideLevel?: HapticLe
    const level = overrideLevel ?? currentLevel;
    if (level === "off") return;
@@ -269,13 +331,17 @@ index 1fa410a..c627e1a 100644
    lastHapticAt = now;
    const [ms, amp] = PROFILES[level][kind];
    try {
-@@ -90,13 +90,23 @@ export function initMobileHaptics(): () => void {
-   if (!isMobile || typeof document === "undefined") return () => {};
+@@ -91,15 +91,33 @@ export function initMobileHaptics(): () => void {
    const controlAt = (target: EventTarget | null): Element | null => {
      if (!(target instanceof Element)) return null;
-+    if (isIos && target.closest("[data-card]") && !target.closest("[data-no-haptic], :disabled, [aria-disabled=true]")) return target.closest("[data-card]");
      const control = target.closest(BUTTON_SELECTOR);
-     return control && !control.closest(SKIP_SELECTOR) ? control : null;
+-    return control && !control.closest(SKIP_SELECTOR) ? control : null;
++    return control && !control.closest(SKIP_SELECTOR) && (isIos || !control.closest("[data-card]")) ? control : null;
++  };
++  // React may commit aria-checked before the document bubble listener runs.
++  const enabling = new WeakSet<MouseEvent>();
++  const rememberSwitch = (event: MouseEvent) => {
++    if (event.target instanceof Element && event.target.closest('[role="switch"][aria-checked="false"]')) enabling.add(event);
    };
    const onClick = (event: MouseEvent) => {
      if (currentLevel === "off") return;
@@ -284,7 +350,7 @@ index 1fa410a..c627e1a 100644
 +    const control = controlAt(event.target);
 +    if (!control) return;
 +    if (isIos && control.matches('[role="switch"]')) {
-+      triggerHaptic(control.getAttribute("aria-checked") === "true" ? "tick" : "medium");
++      triggerHaptic(enabling.has(event) ? "medium" : "tick");
 +    } else if (isIos && control.matches('.silk-play, [data-haptic="medium"]')) {
 +      triggerHaptic("medium");
 +    } else if (isIos && control.matches('.ios-mobile-nav-item, [role="tab"], [role="menuitemradio"], .ios-segmented-items > button')) {
@@ -295,6 +361,14 @@ index 1fa410a..c627e1a 100644
    };
    /* Bubble phase: handlers that suppress a drag's synthetic click (tab bar, tab swipe)
       stop propagation before it reaches document, so only real taps vibrate. */
++  if (isIos) document.addEventListener("click", rememberSwitch, true);
+   document.addEventListener("click", onClick, { passive: true });
+-  return () => document.removeEventListener("click", onClick);
++  return () => {
++    document.removeEventListener("click", rememberSwitch, true);
++    document.removeEventListener("click", onClick);
++  };
+ }
 diff --git a/src/styles/ios.css b/src/styles/ios.css
 index d2c451f..c66a63b 100644
 --- a/src/styles/ios.css
